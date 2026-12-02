@@ -1,0 +1,1745 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RekapOrder — Pencatat Pesanan Bundling Otomatis</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#fff7ed',
+                            100: '#ffedd5',
+                            200: '#fed7aa',
+                            500: '#f97316',
+                            600: '#ea580c',
+                            700: '#c2410c',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbar & touch improvements */
+        body {
+            -webkit-tap-highlight-color: transparent;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        @keyframes slideUp {
+            from { transform: translateY(16px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .animate-slide-up {
+            animation: slideUp 0.25s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen pb-24">
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden items-center gap-2.5 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl text-sm font-medium transition-all duration-300 max-w-[90vw]">
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+        <span id="toast-message">Berhasil disimpan!</span>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200/80 sticky top-0 z-30">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-amber-500 flex items-center justify-center text-white shadow-sm shadow-brand-500/20">
+                    <i data-lucide="shopping-bag" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 id="header-store-title" class="font-display font-bold text-lg text-slate-900 leading-tight">RekapOrder</h1>
+                        <span id="role-badge" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">Pembeli</span>
+                    </div>
+                    <p id="header-subtitle" class="text-[11px] text-slate-500 hidden sm:block">Pilih paket & varian menu favoritmu</p>
+                </div>
+            </div>
+
+            <!-- Action Buttons (Mode Pembeli) -->
+            <div id="buyer-header-actions" class="flex items-center gap-2">
+                <button onclick="openAdminLoginModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 active:scale-95 transition">
+                    <i data-lucide="lock" class="w-3.5 h-3.5 text-slate-500"></i>
+                    <span>Admin</span>
+                </button>
+            </div>
+
+            <!-- Action Buttons (Mode Admin) -->
+            <div id="admin-header-actions" class="hidden items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+                <button onclick="copyBuyerShareLink()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200 hover:bg-sky-100 active:scale-95 transition" title="Salin link khusus untuk dikirim ke pembeli">
+                    <i data-lucide="share-2" class="w-3.5 h-3.5 text-sky-600"></i>
+                    <span class="hidden md:inline">Link</span>
+                    <span>Pembeli</span>
+                </button>
+                <button onclick="openImportModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-purple-700 bg-purple-50 border border-purple-200 hover:bg-purple-100 active:scale-95 transition" title="Tempel pesan WA dari pembeli untuk masuk otomatis">
+                    <i data-lucide="clipboard-paste" class="w-3.5 h-3.5 text-purple-600"></i>
+                    <span>Impor WA</span>
+                </button>
+                <button onclick="openPackageModal()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 active:scale-95 transition">
+                    <i data-lucide="package-plus" class="w-3.5 h-3.5 text-indigo-600"></i>
+                    <span class="hidden sm:inline">Paket</span>
+                </button>
+                <button onclick="openMenuModal()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold text-brand-700 bg-brand-50 border border-brand-200 hover:bg-brand-100 active:scale-95 transition">
+                    <i data-lucide="plus-square" class="w-3.5 h-3.5 text-brand-600"></i>
+                    <span class="hidden sm:inline">Varian</span>
+                </button>
+                <button onclick="copyKitchenRecap()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm shadow-emerald-600/20 active:scale-95 transition">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Rekap WA</span>
+                </button>
+                <button onclick="openAdminSettingsModal()" class="p-2 rounded-xl text-slate-600 bg-slate-100 hover:bg-slate-200 active:scale-95 transition" title="Pengaturan Admin & GitHub Pages">
+                    <i data-lucide="settings" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: MODE PEMBELI (Hanya Akses Form Pembelian)                     -->
+    <!-- ===================================================================== -->
+    <main id="buyer-view" class="max-w-xl mx-auto px-4 sm:px-6 pt-5 space-y-5">
+        <!-- Banner Info Toko -->
+        <div class="bg-gradient-to-r from-brand-500 to-amber-500 rounded-2xl p-4 sm:p-5 text-white shadow-md shadow-brand-500/15">
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <span class="inline-block text-[11px] font-bold uppercase tracking-wider bg-white/20 px-2.5 py-0.5 rounded-full mb-1.5">Form Pemesanan Online</span>
+                    <h2 id="buyer-banner-title" class="font-display font-extrabold text-lg sm:text-xl leading-snug">Pesan Paket Bundling & Satuan</h2>
+                    <p class="text-xs sm:text-sm text-white/90 mt-1">Pilih paket yang diinginkan, atur jumlah varian rasa, lalu kirim pesanan langsung ke WhatsApp penjual.</p>
+                </div>
+                <div class="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
+                    <i data-lucide="sparkles" class="w-6 h-6 text-white"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- Form Pemesanan Khusus Pembeli -->
+        <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6">
+            <form id="buyer-order-form" onsubmit="handleBuyerOrderSubmit(event)" class="space-y-5">
+                <!-- 1. Nama Pembeli -->
+                <div>
+                    <label for="buyer-name" class="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-1.5">1. Nama Pemesan <span class="text-rose-500">*</span></label>
+                    <input type="text" id="buyer-name" required placeholder="Masukkan nama kamu..." 
+                        class="w-full px-3.5 py-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition">
+                </div>
+
+                <!-- 2. Pilih Jenis Paket -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-1.5">2. Pilih Jenis Paket</label>
+                    <div class="grid grid-cols-2 gap-2.5" id="buyer-package-selector">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+
+                <!-- 3. Pilih Varian Menu -->
+                <div class="bg-slate-50/90 rounded-2xl p-3.5 sm:p-4 border border-slate-200/80">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-bold uppercase tracking-wide text-slate-600">3. Pilih Varian Rasa</span>
+                        <span id="buyer-progress-badge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                            Terpilih: 0 / 3 item
+                        </span>
+                    </div>
+
+                    <div id="buyer-variant-steppers" class="space-y-2.5">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+
+                <!-- 4. Catatan Tambahan -->
+                <div>
+                    <label for="buyer-note" class="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-1.5">4. Catatan Tambahan (Opsional)</label>
+                    <input type="text" id="buyer-note" placeholder="Contoh: Saus dipisah, level pedas, ambil jam 4 sore..." 
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500">
+                </div>
+
+                <!-- Tombol Kirim Pesanan -->
+                <div class="pt-1 space-y-2.5">
+                    <button type="submit" class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md shadow-emerald-600/20 active:scale-[0.99] transition flex items-center justify-center gap-2">
+                        <i data-lucide="send" class="w-4 h-4"></i>
+                        <span>Kirim Pesanan via WhatsApp</span>
+                    </button>
+                    <button type="button" onclick="copyBuyerOrderFormat()" class="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs active:scale-[0.99] transition flex items-center justify-center gap-1.5">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                        <span>Salin Format Pesanan Saja</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Riwayat Pesanan Saya (Hanya tersimpan di HP pembeli sendiri) -->
+        <section id="buyer-history-section" class="hidden bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="font-display font-bold text-sm text-slate-800 flex items-center gap-1.5">
+                    <i data-lucide="history" class="w-4 h-4 text-brand-500"></i>
+                    <span>Riwayat Pesanan Kamu di Perangkat Ini</span>
+                </h3>
+                <button onclick="clearBuyerHistory()" class="text-[11px] text-slate-400 hover:text-rose-600">Hapus</button>
+            </div>
+            <div id="buyer-history-list" class="space-y-2.5">
+                <!-- Populated by JS -->
+            </div>
+        </section>
+
+        <!-- Footer Akses Admin -->
+        <footer class="text-center pt-2 pb-6">
+            <p class="text-[11px] text-slate-400">Halaman Pemesanan • Powered by RekapOrder</p>
+            <button onclick="openAdminLoginModal()" class="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 hover:text-slate-600 transition">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                <span>Masuk sebagai Admin / Penjual</span>
+            </button>
+        </footer>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: MODE ADMIN (Akses Penuh: Produksi, Pesanan, Varian, Paket)    -->
+    <!-- ===================================================================== -->
+    <main id="admin-view" class="hidden max-w-5xl mx-auto px-4 sm:px-6 pt-5 space-y-6">
+
+        <!-- Quick Banner Share Link ke Pembeli -->
+        <div class="bg-sky-50 border border-sky-200/90 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-start sm:items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="link" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h2 class="text-xs sm:text-sm font-bold text-sky-950">Link Form Khusus Pembeli (Tanpa Database)</h2>
+                    <p class="text-[11px] sm:text-xs text-sky-800/80">Bagikan link ini ke pembeli. Mereka hanya bisa mengisi pesanan, tanpa bisa melihat data admin & rekap dapur.</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button onclick="previewBuyerMode()" class="px-3 py-2 rounded-xl bg-white border border-sky-200 text-sky-700 hover:bg-sky-100 text-xs font-semibold transition">
+                    Lihat Tampilan Pembeli
+                </button>
+                <button onclick="copyBuyerShareLink()" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs transition flex items-center gap-1.5">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                    <span>Salin Link</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Section 1: Ringkasan Total Produksi Dapur (Otomatis) -->
+        <section aria-label="Ringkasan Produksi">
+            <div class="flex items-center justify-between mb-3 gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-brand-500 animate-pulse"></span>
+                    <h2 class="font-display font-bold text-xs sm:text-sm uppercase tracking-wider text-slate-600">Total Produksi Dapur (Otomatis)</h2>
+                </div>
+                <button onclick="openMenuModal()" class="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700 bg-white border border-slate-200 px-2.5 py-1 rounded-lg shadow-2xs active:scale-95 transition">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                    <span>Tambah Varian</span>
+                </button>
+            </div>
+
+            <!-- Dynamic Variant Cards Grid -->
+            <div id="summary-cards" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <!-- Populated by JS -->
+            </div>
+        </section>
+
+        <!-- Main 2-Column Layout on Desktop, Stacked on Mobile -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- Section 2: Form Input Pesanan Cepat (Admin) -->
+            <section class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 id="form-title" class="font-display font-bold text-base sm:text-lg text-slate-900 flex items-center gap-2">
+                        <i data-lucide="plus-circle" class="w-5 h-5 text-brand-500"></i>
+                        <span>Catat Pesanan Baru</span>
+                    </h2>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="openImportModal()" class="text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 px-2.5 py-1 rounded-lg transition">
+                            + Impor WA
+                        </button>
+                        <button id="cancel-edit-btn" onclick="resetForm()" class="hidden text-xs font-medium text-rose-600 hover:text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg">
+                            Batal
+                        </button>
+                    </div>
+                </div>
+
+                <form id="order-form" onsubmit="handleOrderSubmit(event)" class="space-y-4">
+                    <input type="hidden" id="edit-order-id" value="">
+
+                    <!-- Nama Pembeli -->
+                    <div>
+                        <label for="customer-name" class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Pembeli / Pemesan</label>
+                        <input type="text" id="customer-name" required placeholder="Contoh: Kak Rina / Pembeli 4" 
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition">
+                    </div>
+
+                    <!-- Jenis Paket Bundling -->
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label class="block text-xs font-semibold text-slate-700">Jenis Paket</label>
+                            <button type="button" onclick="openPackageModal(true)" class="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 transition">
+                                <i data-lucide="plus-circle" class="w-3 h-3"></i>
+                                <span>Tambah Jenis Paket</span>
+                            </button>
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" id="package-selector">
+                            <!-- Populated dynamically by JS -->
+                        </div>
+                    </div>
+
+                    <!-- Pilih Varian Item (Tombol +/- Cepat) -->
+                    <div class="bg-slate-50/80 rounded-2xl p-3.5 border border-slate-200/70">
+                        <div class="flex items-center justify-between mb-2.5">
+                            <span class="text-xs font-semibold text-slate-700">Pilih Isi Varian:</span>
+                            <span id="bundle-progress-badge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                                Terpilih: 0 / 3 item
+                            </span>
+                        </div>
+
+                        <div id="variant-steppers" class="space-y-2.5">
+                            <!-- Populated by JS -->
+                        </div>
+
+                        <!-- Shortcut Tambah Menu Baru Langsung dari Form -->
+                        <button type="button" onclick="openMenuModal(true)" class="mt-3 w-full py-2 px-3 rounded-xl border border-dashed border-slate-300 hover:border-brand-400 hover:bg-brand-50/50 text-xs font-semibold text-slate-500 hover:text-brand-700 flex items-center justify-center gap-1.5 transition">
+                            <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+                            <span>Ada menu baru? Tambah varian di sini</span>
+                        </button>
+                    </div>
+
+                    <!-- Status Bayar & Catatan -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="payment-status" class="block text-xs font-semibold text-slate-700 mb-1.5">Status Pembayaran</label>
+                            <select id="payment-status" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500">
+                                <option value="Belum Bayar">Belum Bayar</option>
+                                <option value="Lunas">Lunas</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="order-note" class="block text-xs font-semibold text-slate-700 mb-1.5">Catatan (Opsional)</label>
+                            <input type="text" id="order-note" placeholder="Pedas / saos pisah..." 
+                                class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500">
+                        </div>
+                    </div>
+
+                    <!-- Submit Button -->
+                    <button type="submit" id="submit-order-btn" class="w-full py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-md shadow-brand-600/20 active:scale-[0.99] transition flex items-center justify-center gap-2">
+                        <i data-lucide="save" class="w-4 h-4"></i>
+                        <span>Simpan Pesanan</span>
+                    </button>
+                </form>
+            </section>
+
+            <!-- Section 3: Daftar Pesanan Masuk -->
+            <section class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h2 class="font-display font-bold text-base sm:text-lg text-slate-900 flex items-center gap-2">
+                            <i data-lucide="clipboard-list" class="w-5 h-5 text-brand-500"></i>
+                            <span>Daftar Pesanan (<span id="order-count-label">0</span>)</span>
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Klik badge status bayar untuk mengubah status dengan cepat</p>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 self-start sm:self-auto">
+                        <button onclick="openResetModal()" class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-rose-600 px-2.5 py-1.5 rounded-lg hover:bg-rose-50 transition">
+                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                            <span>Reset Data</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Search & Filter Bar -->
+                <div class="flex flex-col sm:flex-row gap-2.5 mb-4">
+                    <div class="relative flex-1">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="search-input" oninput="renderOrders()" placeholder="Cari nama pembeli atau varian..." 
+                            class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:border-brand-500">
+                    </div>
+                    <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0" id="status-filters">
+                        <button type="button" data-filter="ALL" onclick="setFilter('ALL')" class="filter-chip active px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-white whitespace-nowrap transition">Semua</button>
+                        <button type="button" data-filter="Belum Bayar" onclick="setFilter('Belum Bayar')" class="filter-chip px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap transition">Belum Bayar</button>
+                        <button type="button" data-filter="Lunas" onclick="setFilter('Lunas')" class="filter-chip px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap transition">Lunas</button>
+                    </div>
+                </div>
+
+                <!-- Orders List Container -->
+                <div id="orders-list" class="space-y-3">
+                    <!-- Populated by JS -->
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- MODALS                                                                -->
+    <!-- ===================================================================== -->
+
+    <!-- Modal: Login Admin (PIN) -->
+    <div id="admin-login-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl animate-slide-up">
+            <div class="flex items-center justify-between mb-3">
+                <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center">
+                    <i data-lucide="lock" class="w-5 h-5"></i>
+                </div>
+                <button onclick="closeAdminLoginModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <h3 class="font-display font-bold text-lg text-slate-900">Masuk Mode Admin</h3>
+            <p class="text-xs text-slate-500 mt-1 mb-4">Masukkan PIN Admin untuk melihat total produksi dapur, kelola menu/paket, dan daftar seluruh pesanan. <span class="text-slate-400">(PIN bawaan: <b>1234</b>)</span></p>
+            
+            <form onsubmit="handleAdminLogin(event)" class="space-y-3">
+                <input type="password" id="admin-pin-input" inputmode="numeric" maxlength="10" required placeholder="Masukkan PIN Admin..." 
+                    class="w-full px-4 py-3 rounded-xl border border-slate-300 text-center font-display font-bold text-lg tracking-widest focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500">
+                <button type="submit" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm transition">
+                    Buka Dashboard Admin
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Impor Pesanan dari Chat WA Pembeli -->
+    <div id="import-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl animate-slide-up">
+            <div class="flex items-center justify-between mb-3">
+                <div>
+                    <h3 class="font-display font-bold text-lg text-slate-900">Impor Pesanan dari WA</h3>
+                    <p class="text-xs text-slate-500">Tempel pesan order dari WhatsApp pembeli di bawah ini</p>
+                </div>
+                <button onclick="closeImportModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleImportWaText(event)" class="space-y-3">
+                <textarea id="import-wa-textarea" rows="6" required placeholder="Tempel teks pesanan WA dari pembeli di sini..." 
+                    class="w-full p-3 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-500"></textarea>
+                
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="closeImportModal()" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">
+                        Batal
+                    </button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs sm:text-sm font-semibold shadow-xs transition flex items-center gap-1.5">
+                        <i data-lucide="check-circle" class="w-4 h-4"></i>
+                        <span>Masukkan ke Daftar Pesanan</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Pengaturan Admin & Panduan GitHub Pages -->
+    <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-2xl animate-slide-up my-auto">
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <h3 class="font-display font-bold text-lg text-slate-900">Pengaturan Admin & GitHub</h3>
+                    <p class="text-xs text-slate-500">Atur profil toko, PIN keamanan, dan backup data</p>
+                </div>
+                <button onclick="closeAdminSettingsModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form onsubmit="saveAdminSettings(event)" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="setting-store-name" class="block text-xs font-semibold text-slate-700 mb-1">Nama Toko / Jualan</label>
+                        <input type="text" id="setting-store-name" required placeholder="Misal: Dapur Risol Bu Ani" 
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-brand-500">
+                    </div>
+                    <div>
+                        <label for="setting-wa-number" class="block text-xs font-semibold text-slate-700 mb-1">No. WhatsApp Admin (628...)</label>
+                        <input type="tel" id="setting-wa-number" placeholder="6281234567890" 
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-brand-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="setting-admin-pin" class="block text-xs font-semibold text-slate-700 mb-1">PIN Akses Admin</label>
+                    <input type="text" id="setting-admin-pin" required minlength="4" maxlength="10" placeholder="Minimal 4 angka" 
+                        class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:border-brand-500">
+                    <p class="text-[11px] text-slate-400 mt-1">Pembeli tidak bisa masuk ke halaman Admin tanpa PIN ini.</p>
+                </div>
+
+                <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold transition">
+                    Simpan Pengaturan
+                </button>
+            </form>
+
+            <!-- Backup & Restore JSON (Karena tanpa database) -->
+            <div class="mt-5 pt-4 border-t border-slate-200/80">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">Backup & Pindah Perangkat (JSON)</h4>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="exportBackupJSON()" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span>Download Backup</span>
+                    </button>
+                    <label class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition">
+                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                        <span>Restore Backup</span>
+                        <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden">
+                    </label>
+                </div>
+            </div>
+
+            <!-- Panduan Singkat Upload ke GitHub Pages -->
+            <div class="mt-4 bg-slate-50 rounded-xl p-3.5 border border-slate-200/80 text-xs text-slate-600 space-y-1.5">
+                <p class="font-bold text-slate-800 flex items-center gap-1.5">
+                    <i data-lucide="globe" class="w-4 h-4 text-brand-500"></i>
+                    <span>Cara Pasang Gratis di GitHub Pages (Tanpa Database):</span>
+                </p>
+                <ol class="list-decimal list-inside space-y-1 text-[11px] leading-relaxed">
+                    <li>Buat repository baru di <b>GitHub.com</b> (pilih Public), lalu upload file ini dengan nama <b>index.html</b>.</li>
+                    <li>Buka menu <b>Settings → Pages</b> di repository tersebut, pilih Branch <b>main</b> lalu klik <b>Save</b>.</li>
+                    <li>Buka link website GitHub kamu, masuk ke <b>Admin</b> (PIN: 1234), lalu klik tombol <b>"Salin Link Pembeli"</b> untuk disebar ke pelanggan!</li>
+                </ol>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                <button type="button" onclick="logoutAdmin()" class="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 px-3 py-2 rounded-xl hover:bg-rose-50 transition">
+                    <i data-lucide="log-out" class="w-4 h-4"></i>
+                    <span>Kunci & Keluar ke Mode Pembeli</span>
+                </button>
+                <button type="button" onclick="closeAdminSettingsModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">
+                    Tutup
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Atur Menu / Varian Produk -->
+    <div id="menu-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl animate-slide-up">
+            <div class="flex items-center justify-between mb-3">
+                <div>
+                    <h3 class="font-display font-bold text-lg text-slate-900">Kelola Varian Menu</h3>
+                    <p class="text-xs text-slate-500">Tambah, ubah nama, atau hapus varian jualanmu</p>
+                </div>
+                <button onclick="closeMenuModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Add New Variant Form -->
+            <form onsubmit="handleAddMenu(event)" class="bg-slate-50 p-3 rounded-xl border border-slate-200/80 mb-4 space-y-2.5">
+                <label for="new-menu-name" class="block text-xs font-semibold text-slate-700">Tambah Varian Baru</label>
+                <div class="flex gap-2">
+                    <input type="text" id="new-menu-name" required placeholder="Misal: Tahu Walik, Cireng, Pastel..." 
+                        class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500">
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-xs active:scale-95 transition shrink-0">
+                        + Tambah
+                    </button>
+                </div>
+                <!-- Color Tag Selector -->
+                <div class="flex items-center justify-between pt-0.5">
+                    <span class="text-[11px] font-medium text-slate-500">Warna penanda:</span>
+                    <div class="flex items-center gap-1.5" id="color-picker-group">
+                        <button type="button" data-color="orange" onclick="selectMenuColor(this)" class="color-dot active w-5 h-5 rounded-full bg-orange-500 ring-2 ring-offset-1 ring-orange-500 transition"></button>
+                        <button type="button" data-color="amber" onclick="selectMenuColor(this)" class="color-dot w-5 h-5 rounded-full bg-amber-500 opacity-70 hover:opacity-100 transition"></button>
+                        <button type="button" data-color="rose" onclick="selectMenuColor(this)" class="color-dot w-5 h-5 rounded-full bg-rose-500 opacity-70 hover:opacity-100 transition"></button>
+                        <button type="button" data-color="emerald" onclick="selectMenuColor(this)" class="color-dot w-5 h-5 rounded-full bg-emerald-500 opacity-70 hover:opacity-100 transition"></button>
+                        <button type="button" data-color="sky" onclick="selectMenuColor(this)" class="color-dot w-5 h-5 rounded-full bg-sky-500 opacity-70 hover:opacity-100 transition"></button>
+                        <button type="button" data-color="violet" onclick="selectMenuColor(this)" class="color-dot w-5 h-5 rounded-full bg-violet-500 opacity-70 hover:opacity-100 transition"></button>
+                    </div>
+                </div>
+            </form>
+
+            <!-- Current Variants List -->
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-semibold text-slate-600">Daftar Varian Aktif (<span id="menu-count-badge">0</span>)</span>
+                <span class="text-[11px] text-slate-400">Klik ikon pensil untuk ubah nama</span>
+            </div>
+            <div id="menu-items-list" class="space-y-2 max-h-60 overflow-y-auto pr-1">
+                <!-- Populated by JS -->
+            </div>
+
+            <div class="mt-5 pt-3 border-t border-slate-100 flex justify-end">
+                <button onclick="closeMenuModal()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition">
+                    Selesai & Kembali
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Kelola Jenis Paket Bundling -->
+    <div id="package-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl animate-slide-up">
+            <div class="flex items-center justify-between mb-3">
+                <div>
+                    <h3 class="font-display font-bold text-lg text-slate-900">Kelola Jenis Paket</h3>
+                    <p class="text-xs text-slate-500">Tambah paket bundling baru (misal: Bundling 5, Hemat 4)</p>
+                </div>
+                <button onclick="closePackageModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Add New Package Form -->
+            <form onsubmit="handleAddPackage(event)" class="bg-indigo-50/60 p-3.5 rounded-xl border border-indigo-200/80 mb-4 space-y-3">
+                <div>
+                    <label for="new-pkg-name" class="block text-xs font-semibold text-slate-700 mb-1">Nama Paket</label>
+                    <input type="text" id="new-pkg-name" required placeholder="Misal: Bundling 5, Paket Keluarga..." 
+                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+                </div>
+                
+                <div class="flex items-end justify-between gap-3">
+                    <div class="flex-1" id="new-pkg-target-wrapper">
+                        <label for="new-pkg-target" class="block text-xs font-semibold text-slate-700 mb-1">Jumlah Item dalam Paket</label>
+                        <input type="number" id="new-pkg-target" min="1" max="100" value="5" required
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+                    </div>
+                    <label class="inline-flex items-center gap-2 pb-2.5 cursor-pointer select-none">
+                        <input type="checkbox" id="new-pkg-flexible" onchange="toggleNewPkgFlexible(this)" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300">
+                        <span class="text-xs font-semibold text-slate-700">Bebas / Tanpa Batas</span>
+                    </label>
+                </div>
+
+                <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-xs active:scale-[0.99] transition flex items-center justify-center gap-1.5">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span>Tambah Jenis Paket</span>
+                </button>
+            </form>
+
+            <!-- Current Packages List -->
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-semibold text-slate-600">Daftar Paket Aktif (<span id="pkg-count-badge">0</span>)</span>
+                <span class="text-[11px] text-slate-400">Klik ikon pensil untuk ubah</span>
+            </div>
+            <div id="package-items-list" class="space-y-2 max-h-60 overflow-y-auto pr-1">
+                <!-- Populated by JS -->
+            </div>
+
+            <div class="mt-5 pt-3 border-t border-slate-100 flex justify-end">
+                <button onclick="closePackageModal()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition">
+                    Selesai & Kembali
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Konfirmasi Reset / Hapus Data -->
+    <div id="reset-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl animate-slide-up">
+            <div class="w-11 h-11 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mb-3">
+                <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+            </div>
+            <h3 class="font-display font-bold text-lg text-slate-900 mb-1">Kelola Data Pesanan</h3>
+            <p class="text-xs text-slate-500 mb-5 leading-relaxed">Pilih apakah ingin mengosongkan semua daftar pesanan untuk mulai berjualan hari ini, atau muat ulang contoh kasus 3 pembeli.</p>
+            
+            <div class="space-y-2.5">
+                <button onclick="clearAllOrders()" class="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold transition">
+                    Kosongkan Semua Pesanan (Mulai Baru)
+                </button>
+                <button onclick="loadDemoOrders()" class="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold transition">
+                    Muat Ulang Data Contoh (3 Pembeli)
+                </button>
+                <button onclick="closeResetModal()" class="w-full py-2 px-4 rounded-xl text-slate-500 hover:text-slate-700 text-xs font-medium">
+                    Batal
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * STATE MANAGEMENT & DEFAULT DATA (100% STATIC / GITHUB PAGES READY)
+         * Tanpa database eksternal:
+         * - Data pesanan & pengaturan admin tersimpan di localStorage browser Admin.
+         * - Link khusus pembeli menyisipkan konfigurasi menu, paket, & no WA langsung di URL (?cfg=...)
+         *   sehingga pembeli otomatis melihat katalog terbaru tanpa perlu server/database!
+         */
+        const STORAGE_KEYS = {
+            MENU: 'rekaporder_menu_v1',
+            PACKAGES: 'rekaporder_packages_v1',
+            ORDERS: 'rekaporder_orders_v1',
+            SETTINGS: 'rekaporder_settings_v1',
+            BUYER_HISTORY: 'rekaporder_buyer_history_v1',
+            ADMIN_SESSION: 'rekaporder_admin_unlocked_v1',
+            INITIALIZED: 'rekaporder_init_v1'
+        };
+
+        const DEFAULT_SETTINGS = {
+            storeName: 'RekapOrder',
+            waNumber: '',
+            adminPin: '1234'
+        };
+
+        const DEFAULT_MENU = [
+            { id: 'risol-ayam', name: 'Risol Ayam', color: 'orange' },
+            { id: 'risol-mayo', name: 'Risol Mayo', color: 'amber' },
+            { id: 'dimsum', name: 'Dimsum', color: 'rose' }
+        ];
+
+        const DEFAULT_PACKAGES = [
+            { id: 'pkg-bundling-3', name: 'Bundling 3', target: 3 },
+            { id: 'pkg-satuan', name: 'Satuan / Bebas', target: 0 }
+        ];
+
+        const DEMO_ORDERS = [
+            {
+                id: 'ord-1',
+                customerName: 'Pembeli 1',
+                packageId: 'pkg-bundling-3',
+                packageType: 'Bundling 3',
+                items: { 'risol-ayam': 3, 'risol-mayo': 0, 'dimsum': 0 },
+                status: 'Lunas',
+                note: 'Semua rasa ayam',
+                createdAt: new Date().toISOString()
+            },
+            {
+                id: 'ord-2',
+                customerName: 'Pembeli 2',
+                packageId: 'pkg-bundling-3',
+                packageType: 'Bundling 3',
+                items: { 'risol-ayam': 1, 'risol-mayo': 2, 'dimsum': 0 },
+                status: 'Belum Bayar',
+                note: '',
+                createdAt: new Date().toISOString()
+            },
+            {
+                id: 'ord-3',
+                customerName: 'Pembeli 3',
+                packageId: 'pkg-bundling-3',
+                packageType: 'Bundling 3',
+                items: { 'risol-ayam': 1, 'risol-mayo': 1, 'dimsum': 1 },
+                status: 'Belum Bayar',
+                note: 'Mix 3 varian',
+                createdAt: new Date().toISOString()
+            }
+        ];
+
+        let appSettings = { ...DEFAULT_SETTINGS };
+        let menuItems = [];
+        let packageTypes = [];
+        let orders = [];
+        let buyerHistory = [];
+        let isAdminMode = false;
+
+        // Form states
+        let currentFormCounts = {};
+        let selectedPackage = { id: 'pkg-bundling-3', name: 'Bundling 3', target: 3 };
+        let buyerFormCounts = {};
+        let buyerSelectedPackage = { id: 'pkg-bundling-3', name: 'Bundling 3', target: 3 };
+
+        let activeFilter = 'ALL';
+        let selectedNewMenuColor = 'orange';
+        let editingMenuId = null;
+        let editingPackageId = null;
+
+        const COLOR_STYLES = {
+            orange:  { dot: 'bg-orange-500',  badge: 'bg-orange-50 text-orange-800 border-orange-200/80',   qty: 'text-orange-600' },
+            amber:   { dot: 'bg-amber-500',   badge: 'bg-amber-50 text-amber-800 border-amber-200/80',      qty: 'text-amber-600' },
+            rose:    { dot: 'bg-rose-500',    badge: 'bg-rose-50 text-rose-800 border-rose-200/80',         qty: 'text-rose-600' },
+            emerald: { dot: 'bg-emerald-500', badge: 'bg-emerald-50 text-emerald-800 border-emerald-200/80',qty: 'text-emerald-600' },
+            sky:     { dot: 'bg-sky-500',     badge: 'bg-sky-50 text-sky-800 border-sky-200/80',            qty: 'text-sky-600' },
+            violet:  { dot: 'bg-violet-500',  badge: 'bg-violet-50 text-violet-800 border-violet-200/80',   qty: 'text-violet-600' }
+        };
+
+        function getColorStyle(colorKey) {
+            return COLOR_STYLES[colorKey] || COLOR_STYLES.orange;
+        }
+
+        // Encode & Decode UTF-8 Base64 untuk berbagi katalog menu/paket lewat URL tanpa database
+        function encodePayload(obj) {
+            const json = JSON.stringify(obj);
+            return btoa(encodeURIComponent(json).replace(/%([0-9A-F]{2})/g, (_, p1) => String.fromCharCode('0x' + p1)));
+        }
+
+        function decodePayload(str) {
+            const bin = atob(str);
+            const hex = Array.from(bin).map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join('');
+            return JSON.parse(decodeURIComponent(hex));
+        }
+
+        function initApp() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const cfgParam = urlParams.get('cfg');
+            const importParam = urlParams.get('import');
+            const forceBuyer = urlParams.get('mode') === 'order' || window.location.hash === '#order';
+
+            try {
+                // Muat pengaturan lokal
+                const savedSettings = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+                appSettings = savedSettings ? { ...DEFAULT_SETTINGS, ...JSON.parse(savedSettings) } : { ...DEFAULT_SETTINGS };
+
+                const savedMenu = localStorage.getItem(STORAGE_KEYS.MENU);
+                const savedPackages = localStorage.getItem(STORAGE_KEYS.PACKAGES);
+                const savedOrders = localStorage.getItem(STORAGE_KEYS.ORDERS);
+                const savedBuyerHistory = localStorage.getItem(STORAGE_KEYS.BUYER_HISTORY);
+                const isInitialized = localStorage.getItem(STORAGE_KEYS.INITIALIZED);
+
+                menuItems = savedMenu ? JSON.parse(savedMenu) : [...DEFAULT_MENU];
+                packageTypes = savedPackages ? JSON.parse(savedPackages) : [...DEFAULT_PACKAGES];
+                buyerHistory = savedBuyerHistory ? JSON.parse(savedBuyerHistory) : [];
+
+                if (savedOrders) {
+                    orders = JSON.parse(savedOrders);
+                    let migrated = false;
+                    orders.forEach(o => {
+                        if (o.status !== 'Lunas' && o.status !== 'Belum Bayar') {
+                            o.status = 'Belum Bayar';
+                            migrated = true;
+                        }
+                    });
+                    if (migrated) saveOrders();
+                } else if (!isInitialized) {
+                    orders = JSON.parse(JSON.stringify(DEMO_ORDERS));
+                    localStorage.setItem(STORAGE_KEYS.INITIALIZED, 'true');
+                    saveOrders();
+                } else {
+                    orders = [];
+                }
+
+                // Jika link dibuka pembeli dengan parameter konfigurasi katalog (?cfg=...)
+                if (cfgParam) {
+                    try {
+                        const sharedCfg = decodePayload(cfgParam);
+                        if (sharedCfg.s) appSettings.storeName = sharedCfg.s;
+                        if (sharedCfg.w) appSettings.waNumber = sharedCfg.w;
+                        if (Array.isArray(sharedCfg.m) && sharedCfg.m.length > 0) menuItems = sharedCfg.m;
+                        if (Array.isArray(sharedCfg.p) && sharedCfg.p.length > 0) packageTypes = sharedCfg.p;
+                    } catch (err) {
+                        console.warn('Parameter cfg tidak valid:', err);
+                    }
+                }
+
+                // Cek sesi admin (default terkunci / mode pembeli jika diakses orang lain atau link ?mode=order)
+                const unlocked = sessionStorage.getItem(STORAGE_KEYS.ADMIN_SESSION) === 'true';
+                if (forceBuyer && !importParam) {
+                    isAdminMode = false;
+                } else {
+                    isAdminMode = unlocked;
+                }
+
+                // Jika Admin membuka link impor order dari WA (?import=...)
+                if (importParam) {
+                    handleIncomingOrderLink(importParam);
+                }
+            } catch (e) {
+                console.error("Gagal memuat state:", e);
+                menuItems = [...DEFAULT_MENU];
+                packageTypes = [...DEFAULT_PACKAGES];
+                orders = [...DEMO_ORDERS];
+            }
+
+            if (packageTypes.length > 0) {
+                selectedPackage = { ...packageTypes[0] };
+                buyerSelectedPackage = { ...packageTypes[0] };
+            }
+
+            resetFormCounts();
+            resetBuyerFormCounts();
+            applyRoleView();
+            renderAll();
+        }
+
+        function applyRoleView() {
+            const buyerView = document.getElementById('buyer-view');
+            const adminView = document.getElementById('admin-view');
+            const buyerHeader = document.getElementById('buyer-header-actions');
+            const adminHeader = document.getElementById('admin-header-actions');
+            const roleBadge = document.getElementById('role-badge');
+            const storeTitle = document.getElementById('header-store-title');
+            const subtitle = document.getElementById('header-subtitle');
+            const buyerBannerTitle = document.getElementById('buyer-banner-title');
+
+            storeTitle.textContent = appSettings.storeName || 'RekapOrder';
+            if (buyerBannerTitle) {
+                buyerBannerTitle.textContent = `Pesan di ${appSettings.storeName || 'RekapOrder'}`;
+            }
+
+            if (isAdminMode) {
+                buyerView.classList.add('hidden');
+                adminView.classList.remove('hidden');
+                buyerHeader.classList.add('hidden');
+                adminHeader.classList.remove('hidden');
+                adminHeader.classList.add('flex');
+
+                roleBadge.textContent = 'Admin';
+                roleBadge.className = 'text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-900 text-white';
+                subtitle.textContent = 'Dashboard Kontrol Penjual & Produksi Dapur';
+            } else {
+                adminView.classList.add('hidden');
+                buyerView.classList.remove('hidden');
+                adminHeader.classList.add('hidden');
+                adminHeader.classList.remove('flex');
+                buyerHeader.classList.remove('hidden');
+
+                roleBadge.textContent = 'Pembeli';
+                roleBadge.className = 'text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800';
+                subtitle.textContent = 'Pilih paket & varian menu favoritmu';
+            }
+            lucide.createIcons();
+        }
+
+        function saveMenu() {
+            localStorage.setItem(STORAGE_KEYS.MENU, JSON.stringify(menuItems));
+        }
+
+        function savePackages() {
+            localStorage.setItem(STORAGE_KEYS.PACKAGES, JSON.stringify(packageTypes));
+        }
+
+        function saveOrders() {
+            localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
+        }
+
+        function saveSettingsStorage() {
+            localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(appSettings));
+        }
+
+        function saveBuyerHistoryStorage() {
+            localStorage.setItem(STORAGE_KEYS.BUYER_HISTORY, JSON.stringify(buyerHistory));
+        }
+
+        function resetFormCounts() {
+            currentFormCounts = {};
+            menuItems.forEach(item => {
+                currentFormCounts[item.id] = 0;
+            });
+        }
+
+        function resetBuyerFormCounts() {
+            buyerFormCounts = {};
+            menuItems.forEach(item => {
+                buyerFormCounts[item.id] = 0;
+            });
+        }
+
+        /**
+         * RENDERING FUNCTIONS (ADMIN & PEMBELI)
+         */
+        function renderAll() {
+            // Render tampilan Pembeli
+            renderBuyerPackageSelector();
+            renderBuyerSteppers();
+            renderBuyerHistory();
+
+            // Render tampilan Admin
+            renderSummaryCards();
+            renderPackageSelector();
+            renderFormSteppers();
+            renderOrders();
+            lucide.createIcons();
+        }
+
+        // --- RENDER KHUSUS MODE PEMBELI ---
+        function renderBuyerPackageSelector() {
+            const container = document.getElementById('buyer-package-selector');
+            if (!container) return;
+
+            if (!packageTypes.some(p => p.id === buyerSelectedPackage.id) && packageTypes.length > 0) {
+                buyerSelectedPackage = { ...packageTypes[0] };
+            }
+
+            container.innerHTML = packageTypes.map(pkg => {
+                const isActive = pkg.id === buyerSelectedPackage.id;
+                const activeClasses = isActive
+                    ? 'bg-brand-50 border-brand-500 text-brand-800 ring-2 ring-brand-500/20'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
+                const targetLabel = pkg.target > 0 ? `Pilih ${pkg.target} item` : 'Bebas pilih jumlah';
+
+                return `
+                    <button type="button" onclick="selectBuyerPackageById('${pkg.id}')"
+                        class="p-3 rounded-xl border text-left transition flex flex-col justify-between ${activeClasses}">
+                        <span class="text-xs sm:text-sm font-bold truncate w-full">${escapeHTML(pkg.name)}</span>
+                        <span class="text-[11px] font-medium mt-0.5 ${isActive ? 'text-brand-600' : 'text-slate-400'}">${targetLabel}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function renderBuyerSteppers() {
+            const container = document.getElementById('buyer-variant-steppers');
+            if (!container) return;
+
+            container.innerHTML = menuItems.map(item => {
+                const qty = buyerFormCounts[item.id] || 0;
+                const style = getColorStyle(item.color);
+                const activeClass = qty > 0 ? 'bg-white border-brand-300 shadow-xs' : 'bg-white/80 border-slate-200/80';
+
+                return `
+                    <div class="flex items-center justify-between p-3 rounded-xl border ${activeClass} transition">
+                        <div class="flex items-center gap-2.5 min-w-0 pr-2">
+                            <span class="w-2.5 h-2.5 rounded-full ${style.dot} shrink-0"></span>
+                            <span class="text-sm font-semibold text-slate-800 truncate">${escapeHTML(item.name)}</span>
+                        </div>
+                        <div class="flex items-center gap-3 shrink-0">
+                            <button type="button" onclick="updateBuyerStepper('${item.id}', -1)" 
+                                class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-90 text-slate-700 font-bold flex items-center justify-center transition">
+                                <i data-lucide="minus" class="w-4 h-4"></i>
+                            </button>
+                            <span class="w-6 text-center font-display font-bold text-base ${qty > 0 ? 'text-brand-600' : 'text-slate-400'}">${qty}</span>
+                            <button type="button" onclick="updateBuyerStepper('${item.id}', 1)" 
+                                class="w-9 h-9 rounded-xl bg-brand-100 hover:bg-brand-200 active:scale-90 text-brand-700 font-bold flex items-center justify-center transition">
+                                <i data-lucide="plus" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            updateBuyerProgress();
+            lucide.createIcons();
+        }
+
+        function updateBuyerProgress() {
+            const badge = document.getElementById('buyer-progress-badge');
+            if (!badge) return;
+            const totalSelected = Object.values(buyerFormCounts).reduce((sum, val) => sum + val, 0);
+            const target = buyerSelectedPackage.target;
+
+            if (target === 0) {
+                badge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700';
+                badge.textContent = `Terpilih: ${totalSelected} item`;
+            } else if (totalSelected === target) {
+                badge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+                badge.textContent = `Terpilih: ${totalSelected} / ${target} item • Pas!`;
+            } else if (totalSelected > target) {
+                badge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800';
+                badge.textContent = `Lebih ${totalSelected - target} item (${totalSelected}/${target})`;
+            } else {
+                const kurang = target - totalSelected;
+                badge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
+                badge.textContent = totalSelected === 0 ? `Terpilih: 0 / ${target} item` : `Kurang ${kurang} item (${totalSelected}/${target})`;
+            }
+        }
+
+        function selectBuyerPackageById(pkgId) {
+            const found = packageTypes.find(p => p.id === pkgId);
+            if (!found) return;
+            buyerSelectedPackage = { ...found };
+            renderBuyerPackageSelector();
+            updateBuyerProgress();
+        }
+
+        function updateBuyerStepper(itemId, delta) {
+            const currentVal = buyerFormCounts[itemId] || 0;
+            buyerFormCounts[itemId] = Math.max(0, currentVal + delta);
+            renderBuyerSteppers();
+        }
+
+        function buildBuyerOrderMessage(name, pkg, counts, note) {
+            const lines = [];
+            lines.push(`Halo *${appSettings.storeName || 'Admin'}*, saya mau pesan:`);
+            lines.push(`Nama: *${name}*`);
+            lines.push(`Paket: *${pkg.name}*`);
+            lines.push(`Rincian:`);
+            menuItems.forEach(m => {
+                const qty = counts[m.id] || 0;
+                if (qty > 0) {
+                    lines.push(`- ${m.name}: ${qty} pcs`);
+                }
+            });
+            if (note) {
+                lines.push(`Catatan: ${note}`);
+            }
+
+            // Sertakan kode ringkas agar Admin bisa 1-klik impor ke sistem
+            const compactItems = menuItems
+                .filter(m => (counts[m.id] || 0) > 0)
+                .map(m => `${m.name}=${counts[m.id]}`)
+                .join(';');
+            lines.push(`\n[KODE-ORDER: ${name} | ${pkg.name} | ${compactItems}${note ? ' | ' + note : ''}]`);
+            return lines.join('\n');
+        }
+
+        function handleBuyerOrderSubmit(e) {
+            e.preventDefault();
+            const name = document.getElementById('buyer-name').value.trim();
+            const note = document.getElementById('buyer-note').value.trim();
+            const totalItems = Object.values(buyerFormCounts).reduce((a, b) => a + b, 0);
+
+            if (!name) {
+                showToast('Masukkan nama pemesan terlebih dahulu!');
+                return;
+            }
+            if (totalItems === 0) {
+                showToast('Pilih minimal 1 varian menu terlebih dahulu!');
+                return;
+            }
+            if (buyerSelectedPackage.target > 0 && totalItems !== buyerSelectedPackage.target) {
+                showToast(`Paket ${buyerSelectedPackage.name} harus berisi ${buyerSelectedPackage.target} item (saat ini ${totalItems} item).`);
+                return;
+            }
+
+            const message = buildBuyerOrderMessage(name, buyerSelectedPackage, buyerFormCounts, note);
+
+            // Simpan ke riwayat lokal pembeli sendiri
+            const summaryItems = menuItems
+                .filter(m => (buyerFormCounts[m.id] || 0) > 0)
+                .map(m => `${buyerFormCounts[m.id]}x ${m.name}`)
+                .join(', ');
+
+            buyerHistory.unshift({
+                id: 'bh-' + Date.now(),
+                name,
+                packageName: buyerSelectedPackage.name,
+                summary: summaryItems,
+                note,
+                time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+            });
+            saveBuyerHistoryStorage();
+            renderBuyerHistory();
+
+            // Buka WhatsApp dengan pesan terformat
+            const encodedMsg = encodeURIComponent(message);
+            const cleanWa = (appSettings.waNumber || '').replace(/[^0-9]/g, '');
+            const waUrl = cleanWa
+                ? `https://wa.me/${cleanWa}?text=${encodedMsg}`
+                : `https://api.whatsapp.com/send?text=${encodedMsg}`;
+
+            window.open(waUrl, '_blank');
+            showToast('Mengarahkan ke WhatsApp penjual...');
+        }
+
+        function copyBuyerOrderFormat() {
+            const name = document.getElementById('buyer-name').value.trim() || 'Pembeli';
+            const note = document.getElementById('buyer-note').value.trim();
+            const totalItems = Object.values(buyerFormCounts).reduce((a, b) => a + b, 0);
+
+            if (totalItems === 0) {
+                showToast('Pilih minimal 1 varian menu terlebih dahulu!');
+                return;
+            }
+
+            const message = buildBuyerOrderMessage(name, buyerSelectedPackage, buyerFormCounts, note);
+            copyTextFallback(message, 'Format pesanan disalin! Silakan paste ke WA penjual.');
+        }
+
+        function renderBuyerHistory() {
+            const section = document.getElementById('buyer-history-section');
+            const list = document.getElementById('buyer-history-list');
+            if (!section || !list) return;
+
+            if (buyerHistory.length === 0) {
+                section.classList.add('hidden');
+                return;
+            }
+
+            section.classList.remove('hidden');
+            list.innerHTML = buyerHistory.slice(0, 5).map(h => `
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+                    <div class="flex items-center justify-between font-bold text-slate-800">
+                        <span>${escapeHTML(h.name)} • ${escapeHTML(h.packageName)}</span>
+                        <span class="text-[11px] font-normal text-slate-400">${escapeHTML(h.time)}</span>
+                    </div>
+                    <p class="text-slate-600 mt-1">${escapeHTML(h.summary)}</p>
+                    ${h.note ? `<p class="text-slate-400 italic mt-0.5">Catatan: ${escapeHTML(h.note)}</p>` : ''}
+                </div>
+            `).join('');
+        }
+
+        function clearBuyerHistory() {
+            buyerHistory = [];
+            saveBuyerHistoryStorage();
+            renderBuyerHistory();
+            showToast('Riwayat pesanan perangkat ini dibersihkan');
+        }
+
+        // --- RENDER KHUSUS MODE ADMIN ---
+        function renderPackageSelector() {
+            const container = document.getElementById('package-selector');
+            if (!container) return;
+
+            if (!packageTypes.some(p => p.id === selectedPackage.id) && packageTypes.length > 0) {
+                selectedPackage = { ...packageTypes[0] };
+            }
+
+            container.innerHTML = packageTypes.map(pkg => {
+                const isActive = pkg.id === selectedPackage.id;
+                const activeClasses = isActive
+                    ? 'active bg-brand-50 border-brand-500 text-brand-700'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50';
+                const targetLabel = pkg.target > 0 ? `${pkg.target} item` : 'Bebas';
+
+                return `
+                    <button type="button" onclick="selectPackageById('${pkg.id}')"
+                        class="pkg-btn py-2 px-2.5 rounded-xl border text-left transition flex flex-col justify-between ${activeClasses}">
+                        <span class="text-xs font-bold truncate w-full">${escapeHTML(pkg.name)}</span>
+                        <span class="text-[10px] font-medium ${isActive ? 'text-brand-600' : 'text-slate-400'}">${targetLabel}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        // 1. Render Kartu Total Produksi Dapur (Otomatis menjumlahkan semua pesanan)
+        function renderSummaryCards() {
+            const container = document.getElementById('summary-cards');
+            
+            // Hitung total tiap varian dari seluruh pesanan
+            const totals = {};
+            let grandTotalItems = 0;
+
+            menuItems.forEach(m => totals[m.id] = 0);
+
+            orders.forEach(order => {
+                Object.entries(order.items).forEach(([itemId, qty]) => {
+                    const count = Number(qty) || 0;
+                    if (totals[itemId] !== undefined) {
+                        totals[itemId] += count;
+                    }
+                    grandTotalItems += count;
+                });
+            });
+
+            // Buat HTML untuk masing-masing varian + 1 Kartu Grand Total
+            let cardsHTML = menuItems.map(item => {
+                const count = totals[item.id] || 0;
+                const style = getColorStyle(item.color);
+                return `
+                    <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-xs flex flex-col justify-between relative overflow-hidden">
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <span class="text-xs sm:text-sm font-semibold text-slate-600 truncate">${escapeHTML(item.name)}</span>
+                            <span class="w-2.5 h-2.5 rounded-full ${style.dot} shrink-0"></span>
+                        </div>
+                        <div class="flex items-baseline gap-1.5">
+                            <span class="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">${count}</span>
+                            <span class="text-xs font-medium text-slate-400">pcs</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // Tambahkan Kartu Total Keseluruhan
+            cardsHTML += `
+                <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-2xl p-3.5 sm:p-4 shadow-md flex flex-col justify-between">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs sm:text-sm font-medium text-slate-300">Total Semua Item</span>
+                        <i data-lucide="layers" class="w-4 h-4 text-brand-400"></i>
+                    </div>
+                    <div class="flex items-baseline justify-between">
+                        <div>
+                            <span class="font-display font-extrabold text-2xl sm:text-3xl text-white">${grandTotalItems}</span>
+                            <span class="text-xs text-slate-400 ml-1">pcs</span>
+                        </div>
+                        <span class="text-[11px] bg-white/10 px-2 py-0.5 rounded-lg text-slate-200">${orders.length} order</span>
+                    </div>
+                </div>
+            `;
+
+            container.innerHTML = cardsHTML;
+        }
+
+        // 2. Render Tombol +/- untuk Input Cepat di Form
+        function renderFormSteppers() {
+            const container = document.getElementById('variant-steppers');
+            
+            container.innerHTML = menuItems.map(item => {
+                const qty = currentFormCounts[item.id] || 0;
+                const style = getColorStyle(item.color);
+                const activeClass = qty > 0 ? 'bg-white border-brand-300 shadow-xs' : 'bg-white/70 border-slate-200/80';
+                
+                return `
+                    <div class="flex items-center justify-between p-2.5 rounded-xl border ${activeClass} transition">
+                        <div class="flex items-center gap-2 min-w-0 pr-2">
+                            <span class="w-2 h-2 rounded-full ${style.dot} shrink-0"></span>
+                            <span class="text-sm font-medium text-slate-800 truncate">${escapeHTML(item.name)}</span>
+                        </div>
+                        <div class="flex items-center gap-2.5 shrink-0">
+                            <button type="button" onclick="updateStepper('${item.id}', -1)" 
+                                class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-90 text-slate-700 font-bold flex items-center justify-center transition"
+                                aria-label="Kurangi ${escapeHTML(item.name)}">
+                                <i data-lucide="minus" class="w-4 h-4"></i>
+                            </button>
+                            <span class="w-7 text-center font-display font-bold text-base ${qty > 0 ? 'text-brand-600' : 'text-slate-400'}">${qty}</span>
+                            <button type="button" onclick="updateStepper('${item.id}', 1)" 
+                                class="w-9 h-9 rounded-xl bg-brand-100 hover:bg-brand-200 active:scale-90 text-brand-700 font-bold flex items-center justify-center transition"
+                                aria-label="Tambah ${escapeHTML(item.name)}">
+                                <i data-lucide="plus" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            updateBundleProgress();
+            lucide.createIcons();
+        }
+
+        // Update indikator jumlah item vs target paket bundling
+        function updateBundleProgress() {
+            const badge = document.getElementById('bundle-progress-badge');
+            const totalSelected = Object.values(currentFormCounts).reduce((sum, val) => sum + val, 0);
+            const target = selectedPackage.target;
+
+            if (target === 0) {
+                badge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700';
+                badge.textContent = `Terpilih: ${totalSelected} item`;
+            } else if (totalSelected === target) {
+                badge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+                badge.textContent = `Terpilih: ${totalSelected} / ${target} item • Pas!`;
+            } else if (totalSelected > target) {
+                badge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800';
+                badge.textContent = `Lebih ${totalSelected - target} item (${totalSelected}/${target})`;
+            } else {
+                const kurang = target - totalSelected;
+                badge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
+                badge.textContent = totalSelected === 0 ? `Terpilih: 0 / ${target} item` : `Kurang ${kurang} item (${totalSelected}/${target})`;
+            }
+        }
+
+        // 3. Render Daftar Pesanan
+        function renderOrders() {
+            const container = document.getElementById('orders-list');
+            const searchQuery = document.getElementById('search-input').value.toLowerCase().trim();
+            document.getElementById('order-count-label').textContent = orders.length;
+
+            const filteredOrders = orders.filter(order => {
+                // Filter status
+                if (activeFilter !== 'ALL' && order.status !== activeFilter) return false;
+                
+                // Filter pencarian nama atau item
+                if (searchQuery) {
+                    const matchName = order.customerName.toLowerCase().includes(searchQuery);
+                    const matchNote = (order.note || '').toLowerCase().includes(searchQuery);
+                    const matchItem = menuItems.some(m => (order.items[m.id] || 0) > 0 && m.name.toLowerCase().includes(searchQuery));
+                    return matchName || matchNote || matchItem;
+                }
+                return true;
+            });
+
+            if (filteredOrders.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-10 px-4 border-2 border-dashed border-slate-200 rounded-2xl">
+                        <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="inbox" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-sm font-semibold text-slate-700">Belum ada pesanan yang sesuai</p>
+                        <p class="text-xs text-slate-400 mt-1">Tambahkan pesanan baru lewat formulir di samping/atas.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            container.innerHTML = filteredOrders.map((order, idx) => {
+                // Buat daftar badge rincian varian yang dipesan (> 0)
+                const itemBadges = menuItems
+                    .filter(m => (order.items[m.id] || 0) > 0)
+                    .map(m => {
+                        const style = getColorStyle(m.color);
+                        return `
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-semibold ${style.badge}">
+                                <span class="font-bold ${style.qty}">${order.items[m.id]}x</span> ${escapeHTML(m.name)}
+                            </span>
+                        `;
+                    }).join('');
+
+                const totalPcs = Object.values(order.items).reduce((sum, val) => sum + (Number(val) || 0), 0);
+
+                // Styling badge status pembayaran (hanya Lunas & Belum Bayar)
+                const statusStyle = order.status === 'Lunas'
+                    ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
+                    : 'bg-rose-100 text-rose-700 border-rose-200';
+
+                return `
+                    <div class="p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 hover:border-slate-300 bg-white transition flex flex-col gap-2.5">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h3 class="font-display font-bold text-sm sm:text-base text-slate-900">${escapeHTML(order.customerName)}</h3>
+                                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/70">${escapeHTML(order.packageType)} (${totalPcs} pcs)</span>
+                                </div>
+                                ${order.note ? `<p class="text-xs text-slate-500 mt-0.5 flex items-center gap-1"><i data-lucide="message-square" class="w-3 h-3"></i> ${escapeHTML(order.note)}</p>` : ''}
+                            </div>
+
+                            <!-- Klik untuk ganti status bayar -->
+                            <button type="button" onclick="cycleOrderStatus('${order.id}')" title="Klik untuk ganti status pembayaran"
+                                class="px-2.5 py-1 rounded-xl border text-xs font-bold ${statusStyle} active:scale-95 transition shrink-0">
+                                ${escapeHTML(order.status)}
+                            </button>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                            <div class="flex flex-wrap gap-1.5">
+                                ${itemBadges || '<span class="text-xs text-slate-400 italic">Tidak ada item</span>'}
+                            </div>
+
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" onclick="editOrder('${order.id}')" class="p-2 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 transition" title="Edit pesanan">
+                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                </button>
+                                <button type="button" onclick="deleteOrder('${order.id}')" class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Hapus pesanan">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        /**
+         * ADMIN AUTHENTICATION, SHARE LINK & WA IMPORT
+         */
+        function openAdminLoginModal() {
+            if (isAdminMode) return;
+            const modal = document.getElementById('admin-login-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => {
+                const inp = document.getElementById('admin-pin-input');
+                inp.value = '';
+                inp.focus();
+            }, 100);
+        }
+
+        function closeAdminLoginModal() {
+            const modal = document.getElementById('admin-login-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function handleAdminLogin(e) {
+            e.preventDefault();
+            const pinInput = document.getElementById('admin-pin-input').value.trim();
+            if (pinInput === appSettings.adminPin) {
+                isAdminMode = true;
+                sessionStorage.setItem(STORAGE_KEYS.ADMIN_SESSION, 'true');
+                closeAdminLoginModal();
+                applyRoleView();
+                renderAll();
+                showToast('Selamat datang di Mode Admin!');
+            } else {
+                showToast('PIN Admin salah! Coba lagi.');
+                document.getElementById('admin-pin-input').select();
+            }
+        }
+
+        function logoutAdmin() {
+            isAdminMode = false;
+            sessionStorage.removeItem(STORAGE_KEYS.ADMIN_SESSION);
+            closeAdminSettingsModal();
+            applyRoleView();
+            showToast('Keluar dari Admin. Sekarang di Mode Pembeli.');
+        }
+
+        function previewBuyerMode() {
+            isAdminMode = false;
+            sessionStorage.removeItem(STORAGE_KEYS.ADMIN_SESSION);
+            applyRoleView();
+            showToast('Pratinjau Mode Pembeli (Klik tombol Admin di kanan atas untuk kembali)');
+        }
+
+        // Membuat link khusus pembeli yang membawa daftar menu & paket Admin di URL (tanpa database)
+        function copyBuyerShareLink() {
+            const payload = {
+                s: appSettings.storeName,
+                w: appSettings.waNumber,
+                m: menuItems,
+                p: packageTypes
+            };
+            const encodedCfg = encodePayload(payload);
+            const baseUrl = window.location.origin + window.location.pathname;
+            const shareUrl = `${baseUrl}?mode=order&cfg=${encodedCfg}`;
+
+            copyTextFallback(shareUrl, 'Link khusus Pembeli disalin! Bagikan ke pelanggan.');
+        }
+
+        // Impor otomatis pesanan dari pesan WhatsApp Pembeli
+        function openImportModal() {
+            const modal = document.getElementById('import-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => {
+                const ta = document.getElementById('import-wa-textarea');
+                ta.value = '';
+                ta.focus();
+            }, 100);
+        }
+
+        function closeImportModal() {
+            const modal = document.getElementById('import-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function handleImportWaText(e) {
+            e.preventDefault();
+            const rawText = document.getElementById('import-wa-textarea').value.trim();
+            if (!rawText) return;
+
+            // Cek apakah ada tag [KODE-ORDER: Nama | Paket | Varian=Qty;... | Catatan]
+            const codeMatch = rawText.match(/\[KODE-ORDER:\s*([^\]]+)\]/i);
+            let customerName = 'Pembeli WA';
+            let packageName = packageTypes[0] ? packageTypes[0].name : 'Bundling';
+            let note = '';
+            const parsedCounts = {};
+            menuItems.forEach(m => parsedCounts[m.id] = 0);
+
+            if (codeMatch) {
+                const parts = codeMatch[1].split('|').map(s => s.trim());
+                if (parts[0]) customerName = parts[0];
+                if (parts[1]) packageName = parts[1];
+                if (parts[2]) {
+                    parts[2].split(';').forEach(pair => {
+                        const [vName, vQtyStr] = pair.split('=');
+                        if (vName && vQtyStr) {
+                            const qty = parseInt(vQtyStr.trim(), 10) || 0;
+                            const foundMenu = menuItems.find(m => m.name.toLowerCase() === vName.trim().toLowerCase());
+                            if (foundMenu) {
+                                parsedCounts[foundMenu.id] = qty;
+                            }
+                        }
+                    });
+                }
+                if (parts[3]) note = parts[3];
+            } else {
+                // Fallback parser jika pembeli mengetik manual format WA
+                const nameLine = rawText.match(/Nama\s*:\s*\*?([^*\n]+)\*?/i);
+                if (nameLine) customerName = nameLine[1].trim();
+
+                const pkgLine = rawText.match(/Paket\s*:\s*\*?([^*\n]+)\*?/i);
+                if (pkgLine) packageName = pkgLine[1].trim();
+
+                const noteLine = rawText.match(/Catatan\s*:\s*([^\n]+)/i);
+                if (noteLine) note = noteLine[1].trim();
+
+                menuItems.forEach(m => {
+                    const escapedName = m.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                    const regex = new RegExp(`${escapedName}\\s*[:=-]?\\s*(\\d+)`, 'i');
+                    const match = rawText.match(regex);
+                    if (match) {
+                        parsedCounts[m.id] = parseInt(match[1], 10) || 0;
+                    }
+                });
+            }
+
+            const totalParsed = Object.values(parsedCounts).reduce((a, b) => a + b, 0);
+            if (totalParsed === 0) {
+                showToast('Tidak menemukan rincian varian yang cocok pada teks WA tersebut.');
+                return;
+            }
+
+            const matchedPkg = packageTypes.find(p => p.name.toLowerCase() === packageName.toLowerCase());
+
+            orders.unshift({
+                id: 'ord-' + Date.now(),
+                customerName,
+                packageId: matchedPkg ? matchedPkg.id : 'custom',
+                packageType: packageName,
+                items: parsedCounts,
+                status: 'Belum Bayar',
+                note,
+                createdAt: new Date().toISOString()
+            });
+
+            saveOrders();
+            closeImportModal();
+            renderAll();
+            showToast(`Pesanan "${customerName}" berhasil diimpor!`);
+        }
+
+        function handleIncomingOrderLink(encodedOrder) {
+            try {
+                const data = decodePayload(encodedOrder);
+                if (data && data.n && data.i) {
+                    const itemsMap = {};
+                    menuItems.forEach(m => itemsMap[m.id] = Number(data.i[m.id]) || 0);
+                    orders.unshift({
+                        id: 'ord-' + Date.now(),
+                        customerName: data.n,
+                        packageId: data.pid || 'custom',
+                        packageType: data.p || 'Bundling',
+                        items: itemsMap,
+                        status: 'Belum Bayar',
+                        note: data.c || '',
+                        createdAt: new Date().toISOString()
+                    });
+                    saveOrders();
+                    // Bersihkan query import agar tidak terduplikasi saat refresh
+                    window.history.replaceState({}, document.title, window.location.pathname);
+                    showToast(`Pesanan dari ${data.n} masuk otomatis!`);
+                }
+            } catch (e) {
+                console.warn('Gagal memproses link impor:', e);
+            }
+        }
+
+        // Pengaturan Admin & Backup JSON
+        function openAdminSettingsModal() {
+            document.getElementById('setting-store-name').value = appSettings.storeName || '';
+            document.getElementById('setting-wa-number').value = appSettings.waNumber || '';
+            document.getElementById('setting-admin-pin').value = appSettings.adminPin || '1234';
+
+            const modal = document.getElementById('settings-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeAdminSettingsModal() {
+            const modal = document.getElementById('settings-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveAdminSettings(e) {
+            e.preventDefault();
+            const storeName = document.getElementById('setting-store-name').value.trim() || 'RekapOrder';
+            const waNumber = document.getElementById('setting-wa-number').value.trim();
+            const adminPin = document.getElementById('setting-admin-pin').value.trim() || '1234';
+
+            appSettings = { storeName, waNumber, adminPin };
+            saveSettingsStorage();
+            applyRoleView();
+            closeAdminSettingsModal();
+            showToast('Pengaturan Admin berhasil disimpan!');
+        }
+
+        function exportBackupJSON() {
+            const backup = {
+                version: 1,
+                exportedAt: new Date().toISOString(),
+                settings: appSettings,
+                menuItems,
+                packageTypes,
+                orders
+            };
+            const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `backup-rekaporder-${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('File backup JSON berhasil diunduh!');
+        }
+
+        function importBackupJSON(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                try {
+                    const data = JSON.parse(evt.target.result);
+                    if (data.settings) appSettings = { ...DEFAULT_SETTINGS, ...data.settings };
+                    if (Array.isArray(data.menuItems)) menuItems = data.menuItems;
+                    if (Array.isArray(data.packageTypes)) packageTypes = data.packageTypes;
+                    if (Array.isArray(data.orders)) orders = data.orders;
+
+                    saveSettingsStorage();
+                    saveMenu();
+                    savePackages();
+                    saveOrders();
+                    resetFormCounts();
+                    applyRoleView();
+                    renderAll();
+                    closeAdminSettingsModal();
+                    showToast('Data backup berhasil dipulihkan!');
+                } catch (err) {
+                    showToast('File JSON tidak valid!');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        }
+
+        function copyTextFallback(text, successMsg) {
+            const textArea = document.createElement('textarea');
+            textArea.value = text;
+            textArea.style.position = 'fixed';
+            textArea.style.left = '-9999px';
+            document.body.appendChild(textArea);
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg);
+            } catch (err) {
+                showToast('Gagal menyalin teks.');
+            }
+            document.body.removeChild(textArea);
+        }
+
+        /**
+         * COPY REKAP DAPUR KE CLIPBOARD (SIAP KIRIM WHATSAPP)
+         */
+        function copyKitchenRecap() {
+            if (orders.length === 0) {
+                showToast('Belum ada pesanan untuk direkap.');
+                return;
+            }
+
+            const totals = {};
+            let grandTotal = 0;
+            menuItems.forEach(m => totals[m.id] = 0);
+
+            orders.forEach(o => {
+                Object.entries(o.items).forEach(([id, qty]) => {
+                    const n = Number(qty) || 0;
+                    if (totals[id] !== undefined) totals[id] += n;
+                    grandTotal += n;
+                });
+            });
+
+            const today = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+            
+            let text = `*REKAP PRODUKSI DAPUR*\n📅 ${today}\n\n`;
+            text += `*TOTAL YANG HARUS DIBUAT:*\n`;
+            menuItems.forEach(m => {
+                text += `• ${m.name}: *${totals[m.id]} pcs*\n`;
+            });
+            text += `------------------------\n`;
+            text += `*TOTAL KESELURUHAN: ${grandTotal} pcs* (${orders.length} Pemesan)\n\n`;
+            text += `*RINCIAN PER PEMESAN:*\n`;
+
+            orders.forEach((o, i) => {
+                const detail = menuItems
+                    .filter(m => (o.items[m.id] || 0) > 0)
+                    .map(m => `${o.items[m.id]} ${m.name}`)
+                    .join(', ');
+                const noteStr = o.note ? ` _(${o.note})_` : '';
+                text += `${i + 1}. *${o.customerName}* (${o.packageType}) [${o.status}]: ${detail}${noteStr}\n`;
+            });
+
+            copyTextFallback(text, 'Rekap dapur berhasil disalin! Siap paste ke WA.');
+        }
+
+        /**
+         * UTILITIES
+         */
+        function escapeHTML(str) {
+            return String(str).replace(/[&<>"']/g, function(m) {
+                return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m];
+            });
+        }
+
+        let toastTimeout;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = msg;
+            toast.classList.remove('hidden');
+            toast.classList.add('flex');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('hidden');
+                toast.classList.remove('flex');
+            }, 2800);
+        }
+
+        // Start App
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
